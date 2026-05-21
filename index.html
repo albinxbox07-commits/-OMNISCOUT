@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OmniScout - Complete Location Intelligence</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Leaflet JS (Mapping) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen selection:bg-indigo-500/30 selection:text-indigo-200" onclick="closeAllOverlays()">
+
+    <!-- Top Navigation Bar -->
+    <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md sticky top-0 z-50 px-6 py-4">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-2">
+                <span class="text-2xl animate-pulse">🎯</span>
+                <h1 class="text-xl font-black tracking-wider bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">OMNISCOUT</h1>
+            </div>
+            
+            <!-- Global Search Bar with Autocomplete Suggestions Dropdown -->
+            <div class="relative w-full md:w-auto max-w-md flex-grow" onclick="event.stopPropagation()">
+                <div class="flex gap-2 w-full">
+                    <input id="targetInput" type="text" placeholder="Type city (e.g., London, New York)..." autocomplete="off"
+                           oninput="handleSearchInput(this.value)"
+                           class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all text-white">
+                    <button onclick="scoutLocation()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-5 py-2.5 rounded-xl shadow-lg shadow-indigo-900/30 transition-all active:scale-95 cursor-pointer">
+                        Scout
+                    </button>
+                </div>
+                
+                <!-- Suggestions Dropdown Box -->
+                <div id="suggestionsBox" class="hidden absolute top-full left-0 right-0 mt-2 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl overflow-hidden z-50 text-sm max-h-60 overflow-y-auto custom-scrollbar">
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Dynamic Layout -->
+    <main class="max-w-7xl mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- COLUMN 1: Profile & Core Metrics -->
+        <div class="lg:col-span-4 space-y-6">
+            <!-- Main Hub Window -->
+            <div class="glass-panel p-6 rounded-2xl relative overflow-hidden group">
+                <div class="absolute -right-10 -top-10 w-32 h-32 bg-indigo-500/10 rounded-full blur-2xl group-hover:bg-indigo-500/20 transition-all duration-700"></div>
+                <h2 class="text-xs font-bold text-indigo-400 tracking-widest uppercase mb-4">Location Core</h2>
+                <div id="coreInfo" class="space-y-4">
+                    <div class="text-center py-10 text-slate-500 text-sm">
+                        <span class="text-4xl block mb-2 opacity-50">🧭</span>
+                        Awaiting coordinate targets to initialize metrics.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Operational Logistics & Transit Card -->
+            <div class="glass-panel p-6 rounded-2xl">
+                <h2 class="text-xs font-bold text-purple-400 tracking-widest uppercase mb-4">Transit & Logistics</h2>
+                <div id="logisticsInfo" class="space-y-3 text-sm">
+                    <div class="p-3 bg-slate-900/60 rounded-xl border border-slate-800">
+                        <span class="block text-xs font-mono text-slate-500">TRAFFIC INDEX</span>
+                        <span id="trafficTxt" class="font-semibold text-slate-300">—</span>
+                    </div>
+                    <div class="p-3 bg-slate-900/60 rounded-xl border border-slate-800">
+                        <span class="block text-xs font-mono text-slate-500">PRIMARY ROUTE AXIS</span>
+                        <span id="routeTxt" class="font-semibold text-slate-300">—</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- COLUMN 2: Map Framework & Dynamic Matrices -->
+        <div class="lg:col-span-8 space-y-6">
+            <!-- Interactive Visual GIS Layer Map -->
+            <div class="glass-panel p-4 rounded-2xl overflow-hidden relative">
+                <div class="flex justify-between items-center mb-3 px-2">
+                    <h2 class="text-xs font-bold text-pink-400 tracking-widest uppercase">GIS Geographic Overlay</h2>
+                    <span id="mapStatus" class="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">LIVE VECTORS</span>
+                </div>
+                <div id="map" class="h-[380px] w-full rounded-xl border border-slate-800 z-0 bg-slate-900"></div>
+            </div>
+
+            <!-- Double Matrix: Restaurants & Viewpoints -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 relative">
+                
+                <!-- Floating Action Dialog Option Box (Hidden by default) -->
+                <div id="actionModal" class="hidden absolute z-50 bg-slate-900/95 border border-slate-700 p-4 rounded-xl shadow-2xl w-64 top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 backdrop-blur-md animate-in fade-in zoom-in-95 duration-200" onclick="event.stopPropagation()">
+                    <h4 id="modalTitle" class="text-xs font-bold text-slate-200 truncate mb-3">Select Action</h4>
+                    <div class="flex flex-col gap-2">
+                        <button id="btnInspect" class="w-full text-left bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs px-3 py-2 rounded-lg border border-slate-700/50 transition">
+                            🔍 Inspect on Dashboard Map
+                        </button>
+                        <button id="btnGoMaps" class="w-full text-center bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-2.5 rounded-lg shadow-lg shadow-emerald-900/30 transition flex items-center justify-center gap-1">
+                            <span>GO</span> 🚀
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Top Views & Scenic Landmarks -->
+                <div class="glass-panel p-5 rounded-2xl flex flex-col">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="text-xs font-bold text-amber-400 tracking-widest uppercase flex items-center gap-1.5">
+                            <span>📸</span> Essential Views & Points
+                        </h3>
+                        <span class="text-[10px] text-slate-500 font-mono">Options on click</span>
+                    </div>
+                    <div id="viewsList" class="space-y-2 custom-scrollbar max-h-48 overflow-y-auto pr-1 text-xs text-slate-400">
+                        Enter target location to populate viewpoint markers.
+                    </div>
+                </div>
+
+                <!-- Culinary/Restaurant Matrix -->
+                <div class="glass-panel p-5 rounded-2xl flex flex-col">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="text-xs font-bold text-teal-400 tracking-widest uppercase flex items-center gap-1.5">
+                            <span>🍽️</span> Highly-Rated Restaurants
+                        </h3>
+                        <span class="text-[10px] text-slate-500 font-mono">Options on click</span>
+                    </div>
+                    <div id="foodList" class="space-y-2 custom-scrollbar max-h-48 overflow-y-auto pr-1 text-xs text-slate-400">
+                        Enter target location to populate restaurant nodes.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Init Base Leaflet Map Layer
+        const map = L.map('map').setView([20, 0], 2);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_labels_under/{z}/{x}/{y}{r}.png', {
+            attribution: '© OpenStreetMap contributors © CARTO'
+        }).addTo(map);
+
+        let markerGroup = L.layerGroup().addTo(map);
+        let routeLine = null;
+        let debounceTimer;
+        let pointMarkersMap = {};
+
+        // Global Storage Objects for the item currently chosen by user actions
+        let selectedItemCache = null;
+
+        function closeAllOverlays() {
+            closeSuggestions();
+            document.getElementById('actionModal').classList.add('hidden');
+        }
+
+        // --- Suggestion Dropdown Logic ---
+        function handleSearchInput(val) {
+            clearTimeout(debounceTimer);
+            if (!val || val.trim().length < 2) {
+                closeSuggestions();
+                return;
+            }
+            debounceTimer = setTimeout(async () => {
+                try {
+                    const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(val)}&count=5`);
+                    const data = await res.json();
+                    if (data.results && data.results.length > 0) showSuggestions(data.results);
+                    else closeSuggestions();
+                } catch (err) { console.error(err); }
+            }, 300); 
+        }
+
+        function showSuggestions(results) {
+            const box = document.getElementById('suggestionsBox');
+            box.innerHTML = '';
+            box.classList.remove('hidden');
+            results.forEach(place => {
+                const region = place.admin1 ? `, ${place.admin1}` : '';
+                const country = place.country ? ` (${place.country})` : '';
+                const item = document.createElement('div');
+                item.className = 'px-4 py-2.5 hover:bg-indigo-600/20 text-slate-200 cursor-pointer border-b border-slate-800/50 last:border-0 transition-colors';
+                item.innerText = `${place.name}${region}${country}`;
+                item.onclick = () => {
+                    document.getElementById('targetInput').value = place.name;
+                    closeAllOverlays();
+                    loadLocationFromNode(place);
+                };
+                box.appendChild(item);
+            });
+        }
+
+        function closeSuggestions() {
+            document.getElementById('suggestionsBox').classList.add('hidden');
+        }
+
+        // --- Process Location Scouting Data ---
+        async function scoutLocation() {
+            const query = document.getElementById('targetInput').value;
+            if (!query) return;
+            closeAllOverlays();
+            document.getElementById('coreInfo').innerHTML = `<div class="text-center py-10 font-mono text-xs text-indigo-400 animate-pulse">INTERROGATING GLOBAL DATABASE...</div>`;
+
+            try {
+                const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1`);
+                const geoData = await geoRes.json();
+                if (!geoData.results || geoData.results.length === 0) {
+                    document.getElementById('coreInfo').innerHTML = `<div class="text-sm text-red-400 p-3 bg-red-950/20 border border-red-900/50 rounded-xl text-center">Location matrix not found.</div>`;
+                    return;
+                }
+                loadLocationFromNode(geoData.results[0]);
+            } catch (err) {
+                document.getElementById('coreInfo').innerHTML = `<div class="text-xs font-mono text-red-400">System Pipeline Error.</div>`;
+            }
+        }
+
+        function loadLocationFromNode(node) {
+            markerGroup.clearLayers();
+            if (routeLine) map.removeLayer(routeLine);
+            pointMarkersMap = {};
+
+            const { latitude, longitude, name, country, elevation } = node;
+            const trafficOptions = ["Fluid Traffic Flows (Light)", "Standard Volume (Moderate)", "Heavily Congested Transit Nodes", "Peak Commute Volumes Detected"];
+            const simulatedTraffic = trafficOptions[Math.floor((latitude + longitude) % trafficOptions.length)];
+            
+            document.getElementById('trafficTxt').innerText = simulatedTraffic;
+            document.getElementById('routeTxt').innerText = `Main Highway/Avenue connecting Axis ${Math.floor(latitude)}°N`;
+
+            document.getElementById('coreInfo').innerHTML = `
+                <div class="space-y-1">
+                    <h3 class="text-2xl font-black text-white tracking-tight">${name}</h3>
+                    <p class="text-xs font-mono text-slate-400">${country || 'Global Node'}</p>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-xs font-mono pt-2">
+                    <div class="bg-slate-900 p-2 rounded-lg border border-slate-800"><span class="text-slate-500">LAT:</span> ${latitude.toFixed(4)}</div>
+                    <div class="bg-slate-900 p-2 rounded-lg border border-slate-800"><span class="text-slate-500">LON:</span> ${longitude.toFixed(4)}</div>
+                    <div class="bg-slate-900 p-2 rounded-lg border border-slate-800 col-span-2"><span class="text-slate-500">ALTITUDE:</span> ${elevation ? elevation + 'm' : 'Sea level'}</div>
+                </div>
+            `;
+
+            generateLocalData(latitude, longitude, name);
+            map.flyTo([latitude, longitude], 13, { animate: true, duration: 1.8 });
+            L.marker([latitude, longitude]).addTo(markerGroup).bindPopup(`<b>${name}</b>`).openPopup();
+
+            routeLine = L.polyline([[latitude - 0.015, longitude - 0.01], [latitude, longitude], [latitude + 0.01, longitude + 0.02]], {color: '#818cf8', weight: 4, opacity: 0.8, dashArray: '5, 10'}).addTo(map);
+        }
+
+        // --- Action Dialog Popup Interface Control ---
+        function openActionMenu(e, id, title, lat, lon) {
+            e.stopPropagation(); // Stop parent document closures
+            selectedItemCache = { id, title, lat, lon };
+
+            document.getElementById('modalTitle').innerText = title;
+            const modal = document.getElementById('actionModal');
+            modal.classList.remove('hidden');
+        }
+
+        // Action Trigger 1: Flies Dashboard view
+        document.getElementById('btnInspect').onclick = () => {
+            if (!selectedItemCache) return;
+            const marker = pointMarkersMap[selectedItemCache.id];
+            if (marker) {
+                map.flyTo(marker.getLatLng(), 15, { animate: true, duration: 1.2 });
+                setTimeout(() => marker.openPopup(), 1200);
+            }
+            document.getElementById('actionModal').classList.add('hidden');
+        };
+
+        // Action Trigger 2: Launches External Google Maps Navigation routing system
+        document.getElementById('btnGoMaps').onclick = () => {
+            if (!selectedItemCache) return;
+            // Generates universal routing URL linking coordinates directly to user's native location device target maps app
+            const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${selectedItemCache.lat},${selectedItemCache.lon}&travelmode=driving`;
+            window.open(googleMapsUrl, '_blank');
+            document.getElementById('actionModal').classList.add('hidden');
+        };
+
+        function generateLocalData(lat, lon, cityName) {
+            const views = [
+                { id: "view_1", title: `Epic ${cityName} Panoramic Peak`, dist: "1.2 km away", star: "⭐ 4.9", latOffset: 0.006, lonOffset: -0.004 },
+                { id: "view_2", title: "Historic Heritage Plaza", dist: "0.4 km away", star: "⭐ 4.7", latOffset: 0.012, lonOffset: -0.008 },
+                { id: "view_3", title: "Riverside Sunset Viewpoint", dist: "2.8 km away", star: "⭐ 4.8", latOffset: 0.018, lonOffset: -0.012 }
+            ];
+
+            const foods = [
+                { id: "food_1", title: "The Golden Fork Bistro", type: "Local/Fusion", pricing: "💷💷", latOffset: -0.004, lonOffset: 0.008 },
+                { id: "food_2", title: "Starlight Skyline Lounge", type: "Fine Dining", pricing: "💷💷💷", latOffset: -0.008, lonOffset: 0.016 },
+                { id: "food_3", title: "Artisan Coffee & Bakery Co.", type: "Casual Cafe", pricing: "💷", latOffset: -0.012, lonOffset: 0.024 }
+            ];
+
+            const viewsContainer = document.getElementById('viewsList');
+            viewsContainer.innerHTML = '';
+            views.forEach((item) => {
+                const tLat = lat + item.latOffset;
+                const tLon = lon + item.lonOffset;
+
+                viewsContainer.innerHTML += `
+                    <div onclick="openActionMenu(event, '${item.id}', '${item.title.replace(/'/g, "\\'")}', ${tLat}, ${tLon})" 
+                         class="p-2.5 bg-slate-900/80 rounded-xl border border-slate-800 flex justify-between items-center hover:border-amber-500/40 hover:bg-slate-800/50 cursor-pointer transition-all group">
+                        <div>
+                            <span class="block text-slate-200 font-medium group-hover:text-amber-400 transition-colors">${item.title}</span>
+                            <span class="text-[10px] text-slate-500">${item.dist}</span>
+                        </div>
+                        <span class="font-mono text-amber-400 font-bold">${item.star}</span>
+                    </div>
+                `;
+                pointMarkersMap[item.id] = L.circleMarker([tLat, tLon], {color: '#fbbf24', fillColor: '#fbbf24', fillOpacity: 0.5, radius: 8}).addTo(markerGroup).bindPopup(`<b>${item.title}</b>`);
+            });
+
+            const foodContainer = document.getElementById('foodList');
+            foodContainer.innerHTML = '';
+            foods.forEach((item) => {
+                const tLat = lat + item.latOffset;
+                const tLon = lon + item.lonOffset;
+
+                foodContainer.innerHTML += `
+                    <div onclick="openActionMenu(event, '${item.id}', '${item.title.replace(/'/g, "\\'")}', ${tLat}, ${tLon})" 
+                         class="p-2.5 bg-slate-900/80 rounded-xl border border-slate-800 flex justify-between items-center hover:border-teal-500/40 hover:bg-slate-800/50 cursor-pointer transition-all group">
+                        <div>
+                            <span class="block text-slate-200 font-medium group-hover:text-teal-400 transition-colors">${item.title}</span>
+                            <span class="text-[10px] text-slate-400">${item.type}</span>
+                        </div>
+                        <span class="font-mono text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded">${item.pricing}</span>
+                    </div>
+                `;
+                pointMarkersMap[item.id] = L.circleMarker([tLat, tLon], {color: '#2dd4bf', fillColor: '#2dd4bf', fillOpacity: 0.5, radius: 8}).addTo(markerGroup).bindPopup(`<b>${item.title}</b>`);
+            });
+        }
+    </script>
+</body>
+</html>
